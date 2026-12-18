@@ -1,0 +1,18 @@
+import {Schema,model} from "mongoose";
+
+const blogCategorySchema = new Schema({
+    english:String,
+    arabic:String,
+    farsi:String,
+    french:String,
+    malay:String,
+    postuguese:String,
+    russian:String,
+    spainsh:String,
+    uzbek:String,
+    seo:{String}
+},{timestamps: true});
+
+const blogCategory = new model("blogcategory", blogCategorySchema);
+
+export default blogCategory;
