@@ -5,6 +5,7 @@ const distributorSchema = new Schema({
     english:{
         brochure:String, 
         banner:String,
+        faq:[{questions:String, answer:String}],
         reviews: [{
             name: String,
             rating: number,
@@ -15,6 +16,7 @@ const distributorSchema = new Schema({
     arabic:{
         brochure:String, 
         banner:String,
+        faq:[{questions:String, answer:String}],
         reviews: [{
             name: String,
             rating: number,
@@ -25,6 +27,7 @@ const distributorSchema = new Schema({
     farsi:{
         brochure:String, 
         banner:String,
+        faq:[{questions:String, answer:String}],
         reviews: [{
             name: String,
             rating: number,
@@ -35,6 +38,7 @@ const distributorSchema = new Schema({
     french:{
         brochure:String, 
         banner:String,
+        faq:[{questions:String, answer:String}],
         reviews: [{
             name: String,
             rating: number,
@@ -45,6 +49,7 @@ const distributorSchema = new Schema({
     malay:{
         brochure:String, 
         banner:String,
+        faq:[{questions:String, answer:String}],
         reviews: [{
             name: String,
             rating: number,
@@ -55,6 +60,7 @@ const distributorSchema = new Schema({
     postuguese:{
         brochure:String, 
         banner:String,
+        faq:[{questions:String, answer:String}],
         reviews: [{
             name: String,
             rating: number,
@@ -65,6 +71,7 @@ const distributorSchema = new Schema({
     russian:{
         brochure:String, 
         banner:String,
+        faq:[{questions:String, answer:String}],
         reviews: [{
             name: String,
             rating: number,
@@ -75,6 +82,7 @@ const distributorSchema = new Schema({
     spainsh:{
         brochure:String, 
         banner:String,
+        faq:[{questions:String, answer:String}],
         reviews: [{
             name: String,
             rating: number,
@@ -85,6 +93,7 @@ const distributorSchema = new Schema({
     uzbek:{
         brochure:String, 
         banner:String,
+        faq:[{questions:String, answer:String}],
         reviews: [{
             name: String,
             rating: number,

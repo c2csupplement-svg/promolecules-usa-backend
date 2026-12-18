@@ -41,4 +41,4 @@ const faqSchema = new Schema({
 
 const faq = new model("faq", faqSchema);
 
-export default faqSchema;
+export default faq;
