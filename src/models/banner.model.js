@@ -40,6 +40,11 @@ const bannerSchema = new Schema({
         heading:String,
         title:String,
     },
+    status:{
+        type: Boolean,
+        enum:[true, false],
+        default: true
+    }
 }, {timestamps: true});
 
 const banner = new model("banner", bannerSchema);

@@ -140,7 +140,7 @@ const productSchema = new Schema({
             country: String
         }]
     },
-    spanish: {
+    spainsh: {
         title: String,
         variant: [{ flavour: String, serving: number, price: number }],
         description: String,

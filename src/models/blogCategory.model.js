@@ -1,6 +1,8 @@
 import {Schema,model} from "mongoose";
 
 const blogCategorySchema = new Schema({
+    name:String,
+    slug:String,
     english:String,
     arabic:String,
     farsi:String,
