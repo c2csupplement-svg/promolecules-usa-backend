@@ -1,8 +1,9 @@
-import ProductCategory from "../models/productCategory.model.js"
+import ProductCategory from "../models/productCategory.model.js";
+import Product from "../models/product.model.js"
 
 export const addProductCategory = async (req, res) => {
     try {
-        const { slug, english, arabic, farsi, french, malay, postuguese, russian, spainsh, uzbek, seo } = req.body;
+        const {name, slug, english, arabic, farsi, french, malay, postuguese, russian, spainsh, uzbek, seo } = req.body;
 
         if (!slug?.trim()) {
             return res.status(400).json({ success: false, message: "Slug are required." });
@@ -14,7 +15,7 @@ export const addProductCategory = async (req, res) => {
             return res.status(400).json({ success: false, message: "Duplicate product category slug." })
         }
 
-        if (!english?.trim() || !arabic?.trim() || !farsi?.trim() || !malay?.trim() || !french?.trim()
+        if (!name?.trim() || !english?.trim() || !arabic?.trim() || !farsi?.trim() || !malay?.trim() || !french?.trim()
             || !postuguese?.trim() || !russian?.trim() || !spainsh?.trim() || !uzbek?.trim()) {
             return res.status(400).json({ success: false, message: "Category name want in all 9 language." });
         }
@@ -36,6 +37,7 @@ export const addProductCategory = async (req, res) => {
         }
 
         await ProductCategory.create({
+            name: name?.trim(),
             slug: slug?.trim(),
             english: english?.trim(),
             arabic: arabic?.trim(),
@@ -60,7 +62,7 @@ export const addProductCategory = async (req, res) => {
 
 export const updateProductCategory = async (req, res) => {
     try {
-        const { categoryId, slug, english, arabic, farsi, french, malay, postuguese, russian, spainsh, uzbek, seo } = req.body;
+        const {name, categoryId, slug, english, arabic, farsi, french, malay, postuguese, russian, spainsh, uzbek, seo } = req.body;
 
         if (!categoryId?.trim()) {
             return res.status(400).json({ success: false, message: "Category Id is required." });
@@ -72,6 +74,9 @@ export const updateProductCategory = async (req, res) => {
             return res.status(404).json({ success: false, message: "Product Category not found." });
         }
 
+        if (name?.trim()) {
+            category.name = name?.trim();
+        }
         if (slug?.trim()) {
             category.slug = slug?.trim();
         }
@@ -116,4 +121,80 @@ export const updateProductCategory = async (req, res) => {
         return res.status(500).json({ success: false, message: err.message })
     }
 } 
+
+export const deleteProductCategory = async (req, res) => {
+    try{
+        const {categoryId} = req.body;
+
+        const isProductAssign = await Product.findOne({categoryId:categoryId});
+
+        if(!isProductAssign?.trim()){
+            return res.status(401).json({success:false, message: "Can't delete this category because it's assign some product."});
+        }
+
+        const productCategory = await ProductCategory.findByIdAndDelete(categoryId);
+
+        if (!productCategory) {
+            return res.status(404).json({
+                success: false,
+                message: "Product Category not found."
+            });
+        }
+
+        return res.status(200).json({success:true, message: "Category delete successfully."});
+    }
+    catch(err){
+        return res.status()
+    }
+}
+
+export const getProductCategory = async (req, res) => {
+    try {
+        const { language } = req.body;
+
+        if (!language?.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Language is required."
+            });
+        }
+
+        const allowedLanguages = [
+            "english",
+            "arabic",
+            "farsi",
+            "french",
+            "malay",
+            "postuguese",
+            "russian",
+            "spainsh",
+            "uzbek"
+        ];
+
+        const selectedLanguage = language.toLowerCase().trim();
+
+        if (!allowedLanguages.includes(selectedLanguage)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid language."
+            });
+        }
+
+        const category = await ProductCategory.find()
+            .select(`_id name slug ${selectedLanguage} seo`)
+            .lean();
+
+        return res.status(200).json({
+            success: true,
+            category
+        });
+
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            message: err.message
+        });
+    }
+};
+
 

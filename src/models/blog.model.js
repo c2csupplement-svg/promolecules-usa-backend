@@ -12,6 +12,19 @@ const blogSchema = new Schema({
         required: true,
         unique: true
     },
+    language:String,
+    languageId:{
+        type:ObjectId,
+        ref:"language"
+    },
+    title: String,
+    description: String,
+    image: {
+        type: String,
+        default: null
+    },
+    content: String,
+    author: String,
     seo: {
         metaTitle: {
             type: String,
@@ -96,98 +109,10 @@ const blogSchema = new Schema({
         default: true,
         enum: [true, false]
     },
-    english: {
-        title: String,
-        description: String,
-        image: {
-            type: String,
-            default: null
-        },
-        content: String,
-        author: String
-    },
-    arabic: {
-        title: String,
-        description: String,
-        image: {
-            type: String,
-            default: null
-        },
-        content: String,
-        author: String
-    },
-    farsi: {
-        title: String,
-        description: String,
-        image: {
-            type: String,
-            default: null
-        },
-        content: String,
-        author: String
-    },
-    malay: {
-        title: String,
-        description: String,
-        image: {
-            type: String,
-            default: null
-        },
-        content: String,
-        author: String
-    },
-    postuguese: {
-        title: String,
-        description: String,
-        image: {
-            type: String,
-            default: null
-        },
-        content: String,
-        author: String
-    },
-    french: {
-        title: String,
-        description: String,
-        image: {
-            type: String,
-            default: null
-        },
-        content: String,
-        author: String
-    },
-    russian: {
-        title: String,
-        description: String,
-        image: {
-            type: String,
-            default: null
-        },
-        content: String,
-        author: String
-    },
-    spainsh: {
-        title: String,
-        description: String,
-        image: {
-            type: String,
-            default: null
-        },
-        content: String,
-        author: String
-    },
-    uzbek: {
-        title: String,
-        description: String,
-        image: {
-            type: String,
-            default: null
-        },
-        content: String,
-        author: String
-    }
 },
     { timestamps: true });
+
+blogSchema.index({languageId:1})
 
 const blog = new model("blog", blogSchema);
 

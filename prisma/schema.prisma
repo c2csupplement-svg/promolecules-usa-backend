@@ -1,0 +1,100 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+
+model ProductCategory {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+
+  slug        String   @unique
+
+  english     String?
+  arabic      String?
+  farsi       String?
+  french      String?
+  malay       String?
+
+  portuguese  String?  @map("postuguese")
+  russian     String?
+  spanish     String?  @map("spainsh")
+  uzbek       String?  @map("ubzek")
+
+  seo         Json?
+
+  products    Product[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("productcategory")
+}
+
+type ProductVariant {
+  flavour  String?
+  serving  Float?
+  price    Float?
+}
+
+type ProductFaq {
+  question String?
+  answer   String?
+}
+
+type ProductReview {
+  name    String?
+  rating  Float?
+  review  String?
+  country String?
+}
+
+type ProductTranslation {
+  title             String?
+  variant           ProductVariant[]
+  description       String?
+
+  keybenefits       String[]
+  whychooseus       String[]
+  howtouse          String[]
+  safetyinformation String[]
+  whoshouluse       String[]
+
+  faqs              ProductFaq[]
+  reviews           ProductReview[]
+}
+
+model Product {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+
+  categoryId    String?  @db.ObjectId
+  category      ProductCategory? @relation(fields: [categoryId], references: [id])
+
+  slug          String?  @unique
+  name          String?
+  rating        Float?
+
+  featuredImage String?
+  galleryImages String[]
+
+  status        Boolean  @default(true)
+
+  seo           Json?
+  english       ProductTranslation?
+  arabic        ProductTranslation?
+  farsi         ProductTranslation?
+  french        ProductTranslation?
+  malay         ProductTranslation?
+  portuguese    ProductTranslation? @map("postuguese")
+  russian       ProductTranslation?
+  spanish       ProductTranslation?
+  uzbek         ProductTranslation? @map("ubzek")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("product")
+}

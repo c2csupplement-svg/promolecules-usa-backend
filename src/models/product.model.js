@@ -1,181 +1,67 @@
+
 import { Schema, model } from "mongoose";
 
-const { ObjectId } = Schema
+const { ObjectId } = Schema;
 
 const productSchema = new Schema({
     categoryId: {
         type: ObjectId,
-        ref:"productcategory"
+        ref: "productcategory",
+        index: true,
     },
     slug: {
         type: String,
-        unique: true
+        unique: true,
+        index: true,
     },
     name: String,
     rating: Number,
     featuredImage: String,
     galleryImages: [String],
+    language: {
+        type: String,
+        index: true,
+    },
+    languageId: {
+        type: ObjectId,
+        ref: "language",
+        index: true,
+    },
+    title: String,
+    variant: [{
+        flavour: String,
+        serving: Number,
+        price: Number,
+    }],
+    description: String,
+    keybenefits: [String],
+    whychooseus: [String],
+    howtouse: [String],
+    safetyinformation: [String],
+    whoshouluse: [String],
+    faqs: [{
+        question: String,
+        answer: String,
+    }],
     status: {
-        type:Boolean,
+        type: Boolean,
         enum: [true, false],
-        default: true
+        default: true,
+        index: true,
     },
     seo: {},
-    english: {
-        title: String,
-        variant: [{ flavour: String, serving: number, price: number }],
-        description: String,
-        keybenefits: [String],
-        whychooseus: [String],
-        howtouse: [String],
-        safetyinformation: [String],
-        whoshouluse: [String],
-        faqs: [{ question: String, answer: String }],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    arabic: {
-        title: String,
-        variant: [{ flavour: String, serving: number, price: number }],
-        description: String,
-        keybenefits: [String],
-        whychooseus: [String],
-        howtouse: [String],
-        safetyinformation: [String],
-        whoshouluse: [String],
-        faqs: [{ question: String, answer: String }],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    farsi: {
-        title: String,
-        variant: [{ flavour: String, serving: number, price: number }],
-        description: String,
-        keybenefits: [String],
-        whychooseus: [String],
-        howtouse: [String],
-        safetyinformation: [String],
-        whoshouluse: [String],
-        faqs: [{ question: String, answer: String }],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    french: {
-        title: String,
-        variant: [{ flavour: String, serving: number, price: number }],
-        description: String,
-        keybenefits: [String],
-        whychooseus: [String],
-        howtouse: [String],
-        safetyinformation: [String],
-        whoshouluse: [String],
-        faqs: [{ question: String, answer: String }],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    malay: {
-        title: String,
-        variant: [{ flavour: String, serving: number, price: number }],
-        description: String,
-        keybenefits: [String],
-        whychooseus: [String],
-        howtouse: [String],
-        safetyinformation: [String],
-        whoshouluse: [String],
-        faqs: [{ question: String, answer: String }],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    postuguese: {
-        title: String,
-        variant: [{ flavour: String, serving: number, price: number }],
-        description: String,
-        keybenefits: [String],
-        whychooseus: [String],
-        howtouse: [String],
-        safetyinformation: [String],
-        whoshouluse: [String],
-        faqs: [{ question: String, answer: String }],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    russian: {
-        title: String,
-        variant: [{ flavour: String, serving: number, price: number }],
-        description: String,
-        keybenefits: [String],
-        whychooseus: [String],
-        howtouse: [String],
-        safetyinformation: [String],
-        whoshouluse: [String],
-        faqs: [{ question: String, answer: String }],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    spanish: {
-        title: String,
-        variant: [{ flavour: String, serving: number, price: number }],
-        description: String,
-        keybenefits: [String],
-        whychooseus: [String],
-        howtouse: [String],
-        safetyinformation: [String],
-        whoshouluse: [String],
-        faqs: [{ question: String, answer: String }],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    ubzek: {
-        title: String,
-        variant: [{ flavour: String, serving: number, price: number }],
-        description: String,
-        keybenefits: [String],
-        whychooseus: [String],
-        howtouse: [String],
-        safetyinformation: [String],
-        whoshouluse: [String],
-        faqs: [{ question: String, answer: String }],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    }
+    reviews: [{
+        name: String,
+        rating: Number,
+        review: String,
+        country: String,
+    }],
 }, { timestamps: true });
 
-const product = new model("product", productSchema);
+productSchema.index({ categoryId: 1, status: 1 });
+productSchema.index({ languageId: 1, status: 1 });
+productSchema.index({ language: 1, status: 1 });
 
-export default product;
+const Product = model("product", productSchema);
+
+export default Product;

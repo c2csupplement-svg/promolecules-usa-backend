@@ -1,107 +1,26 @@
-import {Schema, model} from "mongoose";
+import { Schema, model } from "mongoose";
+
+const { ObjectId } = Schema
 
 const distributorSchema = new Schema({
-    video:[String],
-    english:{
-        brochure:String, 
-        banner:String,
-        faq:[{questions:String, answer:String}],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
+    language: String,
+    languageId:{
+        type: ObjectId,
+        ref:"language"
     },
-    arabic:{
-        brochure:String, 
-        banner:String,
-        faq:[{questions:String, answer:String}],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    farsi:{
-        brochure:String, 
-        banner:String,
-        faq:[{questions:String, answer:String}],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    french:{
-        brochure:String, 
-        banner:String,
-        faq:[{questions:String, answer:String}],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    malay:{
-        brochure:String, 
-        banner:String,
-        faq:[{questions:String, answer:String}],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    postuguese:{
-        brochure:String, 
-        banner:String,
-        faq:[{questions:String, answer:String}],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    russian:{
-        brochure:String, 
-        banner:String,
-        faq:[{questions:String, answer:String}],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    spainsh:{
-        brochure:String, 
-        banner:String,
-        faq:[{questions:String, answer:String}],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    },
-    uzbek:{
-        brochure:String, 
-        banner:String,
-        faq:[{questions:String, answer:String}],
-        reviews: [{
-            name: String,
-            rating: number,
-            review: String,
-            country: String
-        }]
-    }
-},{timestamps: true});
+    brochure: String,
+    banner: String,
+    faq: [{ questions: String, answer: String }],
+    reviews: [{
+        name: String,
+        rating: Number,
+        review: String,
+        country: String
+    }],
+    video: [String]
+}, { timestamps: true });
+
+distributorSchema.index({languageId: 1});
 
 const distributor = new model("distributor", distributorSchema);
 
