@@ -7,7 +7,12 @@ const distributorContactSchema = new Schema({
     businessName:String,
     email:String,
     product:[String],
-    message:String
+    message:String,
+    status:{
+        type: String,
+        enum:["processing", "solved"],
+        default: "processing"
+    }
 },{timestamps:true});
 
 const distributorContact = new model("distributorContact", distributorContactSchema);

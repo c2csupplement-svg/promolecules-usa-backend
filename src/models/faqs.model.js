@@ -1,43 +1,23 @@
-import {Schema, model} from "mongoose";
+import { Schema, model } from "mongoose";
+
+const { ObjectId } = Schema
 
 const faqSchema = new Schema({
-    english:{
-        faq:[{questions:String, answer:String}],
-        comp:[{critialfactor:String, graymarketbrands:String, promolecules: String}]
+    languge: String,
+    languageId: {
+        type: ObjectId,
+        ref: "language"
     },
-    arabic:{
-        faq:[{questions:String, answer:String}],
-        comp:[{critialfactor:String, graymarketbrands:String, promolecules: String}]
-    },
-    farsi:{
-        faq:[{questions:String, answer:String}],
-        comp:[{critialfactor:String, graymarketbrands:String, promolecules: String}]
-    },
-    french:{
-        faq:[{questions:String, answer:String}],
-        comp:[{critialfactor:String, graymarketbrands:String, promolecules: String}]
-    },
-    malay:{
-        faq:[{questions:String, answer:String}],
-        comp:[{critialfactor:String, graymarketbrands:String, promolecules: String}]
-    },
-    postugues:{
-        faq:[{questions:String, answer:String}],
-        comp:[{critialfactor:String, graymarketbrands:String, promolecules: String}]
-    },
-    russian:{
-        faq:[{questions:String, answer:String}],
-        comp:[{critialfactor:String, graymarketbrands:String, promolecules: String}]
-    },
-    spainsh:{
-        faq:[{questions:String, answer:String}],
-        comp:[{critialfactor:String, graymarketbrands:String, promolecules: String}]
-    },
-    uzbek:{
-        faq:[{questions:String, answer:String}],
-        comp:[{critialfactor:String, graymarketbrands:String, promolecules: String}]
+    questions: String,
+    answer: String,
+    status:{
+        type:Boolean,
+        enum:[true, false],
+        default: true
     }
 });
+
+faqSchema.index({languageId: 1, status:1})
 
 const faq = new model("faq", faqSchema);
 
