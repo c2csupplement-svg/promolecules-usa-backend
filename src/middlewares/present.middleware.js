@@ -1,22 +1,24 @@
-import ProductCategory from "../models/productCategory.model.js";
+import Auth from "../models/auth.model.js";
 
-export const productCategoryPresent = async (req, res, next) => {
+export const userPresent = async (req, res, next) => {
     try{
-        const {categoryId} = req.body;
+        const {email} = req.body;
 
-        if(!categoryId?.trim()){
-            return res.status(400).json({success:false, message: "Category Id are required."})
+        if(!email.trim()){
+            return res.status(400).json({success:false, message: "Email is required."});
         }
 
-        const isPresent = await ProductCategory.findById(categoryId);
+        const isPresent = await Auth.findOne({email: email});
 
         if(!isPresent){
-            return res.status(404).json({success:false, message: "Category not found"});
+            return res.status(404).json({success: false, message: "wrong email address"});
         }
 
-        next();
+        req.user = isPresent;
+
+        return next()
     }
     catch(err){
-        return res.status(500),json({success:false, message: err.message})
+        return req.status(500).json({success:false, message: err.message});
     }
 }

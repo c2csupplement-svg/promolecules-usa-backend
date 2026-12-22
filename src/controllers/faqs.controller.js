@@ -1,24 +1,30 @@
 import Faqs from "../models/faqs.model.js";
+import Log from "../models/log.model.js"
 
 export const addFaqs = async (req, res) => {
     try {
-        const { english, arabic, farsi, french, malay, postugues, russian, spainsh, uzbek } = req.body;
+        const { language, languageId, question, answer, status } = req.body;
 
-        if (!english || !arabic || !farsi || !french || !malay || !postugues || !russian || !spainsh || !uzbek) {
-            return res.status(400).json({ success: false, message: "All language is required." });
+        const {name, email, _id} = req?.user;
+
+        if (!language?.trim() || !languageId?.trim() || !question?.trim() || !answer?.trim()) {
+            return res.status(400).json({ success: false, message: "Send all required field value." });
         }
 
         const faq = await Faqs.create({
-            english: english,
-            arabic: arabic,
-            farsi: farsi,
-            french: french,
-            malay: malay,
-            postugues: postugues,
-            russian: russian,
-            spainsh: spainsh,
-            uzbek: uzbek
+            language:language?.trim(),
+            languageId: languageId?.trim(),
+            question: question?.trim(),
+            answer: answer?.trim(),
+            status: status ?? true
         })
+
+        await Log.create({
+                    name:name,
+                    email: email,
+                    userId: _id,
+                    action: "Add Faq"
+                })
 
         return res.status(200).json({ success: false, message: "Faq add successfully." });
     }
@@ -29,7 +35,8 @@ export const addFaqs = async (req, res) => {
 
 export const updateFaqs = async (req, res) => {
     try {
-        const { faqId, english, arabic, farsi, french, malay, postugues, russian, spainsh, uzbek, status } = req.body;
+        const { language, languageId, question, answer, status } = req.body;
+        const {name, email, _id} = req?.user;
 
         if (!faqId?.trim()) {
             return res.status(400).json({ success: false, message: "Faq Id is required." });
@@ -41,38 +48,30 @@ export const updateFaqs = async (req, res) => {
             return res.status(404).json({ success: false, message: "Faq not found." });
         }
 
-        if (english) {
-            faq.english = english;
+        if (language) {
+            faq.language = language;
         }
-        if (arabic) {
-            faq.arabic = arabic;
+        if (languageId) {
+            faq.languageId = languageId;
         }
-        if (farsi) {
-            faq.farsi = farsi;
+        if (question) {
+            faq.question = question;
         }
-        if (french) {
-            faq.french = french;
-        }
-        if (malay) {
-            faq.malay = malay;
-        }
-        if (postugues) {
-            faq.postugues = postugues;
-        }
-        if (russian) {
-            faq.russian = russian;
-        }
-        if (spainsh) {
-            faq.spainsh = spainsh;
-        }
-        if (uzbek) {
-            faq.uzbek = uzbek;
+        if (answer) {
+            faq.answer = answer;
         }
         if(faq.status !== status){
             faq.status = status
         }
 
         await faq.save();
+
+        await Log.create({
+                    name:name,
+                    email: email,
+                    userId: _id,
+                    action: `Update faq: ${faqId}`
+                })
 
         return res.status(200).json({ success: false, message: "Faq update successfully." });
     }
@@ -84,6 +83,7 @@ export const updateFaqs = async (req, res) => {
 export const deleteFaqs = async (req, res) => {
     try {
         const { faqId } = req.body;
+        const {name, email, _id} = req?.user;
 
         if (!faqId) {
             return res.status(400).json({ success: false, message: "Faq Id is required." });
@@ -95,6 +95,13 @@ export const deleteFaqs = async (req, res) => {
             return res.status(404).json({ success: false, message: "Faq is not found." });
         }
 
+        await Log.create({
+            name:name,
+            email: email,
+            userId: _id,
+            action: "Delete faq"
+        })
+
         return res.status(200).json({ success: false, message: "Faq delete successfully." });
     }
     catch (err) {
@@ -104,7 +111,10 @@ export const deleteFaqs = async (req, res) => {
 
 export const getFaq = async (req, res) => {
     try{
-        const faq = await faq.find({status: true});
+
+        const {language} = req.body;
+
+        const faq = await faq.find({language: language,status: true});
 
         if(faq.length === 0){
             return res.status(404).json({success:false, message:"faq is found."});
@@ -119,7 +129,16 @@ export const getFaq = async (req, res) => {
 
 export const getFaqAdmin = async (req, res) => {
     try{
-        const faq = await faq.find();
+
+        const {language} = req.body;
+
+        let filter = {};
+
+        if(language?.trim()){
+            filter.language = language
+        }
+
+        const faq = await faq.find(filter);
 
         if(faq.length === 0){
             return res.status(404).json({success:false, message:"faq is found."});
@@ -129,5 +148,38 @@ export const getFaqAdmin = async (req, res) => {
     }
     catch(err){
         return res.status(500).json({success:false, message:err.message})
+    }
+}
+
+export const updateFaqStatus = async (req, res) => {
+    try{
+        const {faqId} = req.body;
+        const {name, email, _id} = req?.user;
+
+        if(!faqId?.trim()){
+            return res.status(400).json({success:false, message: "Faq Id is required"});
+        }
+
+        const faq = await Faqs.findById(faqId);
+
+        if(!faq){
+            return res.status(404).json({success:false, message: "Faq not found."})
+        }
+
+        faq.status = !faq.status;
+
+        await faq.save();
+
+        await Log.create({
+            name:name,
+            email: email,
+            userId: _id,
+            action: `Update status of faq: ${faqId}`
+        })
+
+        return res.status(200).json({success: true, message: "Faq status update successfully."});
+    }
+    catch(err){
+        return res.status(500).json({success:false, message: err.message});
     }
 }

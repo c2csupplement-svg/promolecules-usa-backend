@@ -4,6 +4,11 @@ const authSchema = new Schema({
     name: String,
     email: String, 
     password: String,
+    role:{
+        type: String,
+        enum:["admin", "temp"],
+        default: "temp"
+    },
     status: {
         type: Boolean,
         enum:[true, false],

@@ -2,6 +2,7 @@
 import Distributor from "../models/distributor.model.js";
 import { supabase } from "../config/supabase.config.js";
 import { uploadToCloudinary } from "../utils/cloudinary.js";
+import Log from "../models/log.model.js";
 
 const parseJSON = (value, fallback = {}) => {
     if (!value) return fallback;
@@ -32,7 +33,8 @@ const uploadBrochure = async (file, folder) => {
 
 export const addDistributorLanguage = async (req, res) => {
     try {
-        const { video, language, faq, reviews } = req.body;
+        const { video, language,languageId, faq, reviews } = req.body;
+        const {name, email, _id} = req?.user;
 
         if (!language?.trim()) {
             return res.status(400).json({
@@ -74,6 +76,7 @@ export const addDistributorLanguage = async (req, res) => {
         const distributor = await Distributor.create({
             distributor: {
                 language: language.trim().toLowerCase(),
+                languageId: languageId,
                 brochure: brochureUrl,
                 banner: bannerUrl.secure_url,
                 faq: faqData,
@@ -81,6 +84,13 @@ export const addDistributorLanguage = async (req, res) => {
                 video: videos,
             },
         });
+
+        await Log.create({
+            name:name,
+            email: email,
+            userId: _id,
+            action: "Add new distributor data"
+        })
 
         return res.status(201).json({
             success: true,
@@ -141,8 +151,9 @@ export const getDistributorLanguage = async (req, res) => {
 export const updateDistributorLanguage = async (req, res) => {
     try {
         const { id } = req.params;
-        const { language, video, faq, reviews } = req.body;
+        const { language, languagId, video, faq, reviews } = req.body;
 
+        const {name, email, _id} = req?.user;
         const distributor = await Distributor.findById(id);
 
         if (!distributor) {
@@ -156,6 +167,9 @@ export const updateDistributorLanguage = async (req, res) => {
 
         if (language?.trim()) {
             currentData.language = language.trim().toLowerCase();
+        }
+        if(languagId?.trim()){
+            currentData.languagId = languagId?.trim();
         }
 
         const brochure = req.files?.brochure?.[0];
@@ -226,6 +240,13 @@ export const updateDistributorLanguage = async (req, res) => {
 
         await distributor.save();
 
+        await Log.create({
+            name:name,
+            email: email,
+            userId: _id,
+            action: `Update distributor Data: ${id}`
+        })
+
         return res.status(200).json({
             success: true,
             message: "Distributor language updated successfully.",
@@ -244,6 +265,7 @@ export const updateDistributorLanguage = async (req, res) => {
 export const deleteDistributorLanguage = async (req, res) => {
     try {
         const { id } = req.params;
+        const {name, email, _id} = req?.user;
 
         const distributor = await Distributor.findByIdAndDelete(id);
 
@@ -253,6 +275,13 @@ export const deleteDistributorLanguage = async (req, res) => {
                 message: "Distributor data not found.",
             });
         }
+
+        await Log.create({
+            name:name,
+            email: email,
+            userId: _id,
+            action: `Delete distributor Data: ${distributor.language}`
+        })
 
         return res.status(200).json({
             success: true,

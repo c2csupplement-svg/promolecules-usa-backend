@@ -38,7 +38,7 @@ const productSchema = new Schema({
     whychooseus: [String],
     howtouse: [String],
     safetyinformation: [String],
-    whoshouluse: [String],
+    whoshoulduse: [String],
     faqs: [{
         question: String,
         answer: String,

@@ -12,6 +12,6 @@ const contactSchema = new Schema({
     }
 },{timestamps:true});
 
-const contact = new model("distributorContact", contactSchema);
+const contact = new model("contact", contactSchema);
 
 export default contact;    

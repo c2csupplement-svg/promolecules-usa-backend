@@ -4,6 +4,6 @@ const languageSchema = new Schema({
     language: String
 });
 
-const languge = new model("language", languageSchema);
+const language = new model("language", languageSchema);
 
-export default languge;
+export default language;
