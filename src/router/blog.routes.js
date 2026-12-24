@@ -26,7 +26,7 @@ router.put("/update/:blogId",requiredToLogin,
 
 router.delete("/delete/:blogId", requiredToLogin, deleteBlog);
 
-router.get("/slug/:slug/:language", getBlogBySlug);
+router.get("/slug/:slug/", getBlogBySlug);
 
 router.get("/", getBlogs);
 

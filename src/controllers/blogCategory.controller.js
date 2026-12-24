@@ -155,7 +155,7 @@ export const deleteBlogCategory = async (req, res) => {
 
         const isBlogAssign = await Blog.findOne({ categoryId: categoryId });
 
-        if (!isBlogAssign?.trim()) {
+        if (isBlogAssign?.trim()) {
             return res.status(401).json({ success: false, message: "Can't delete this category because it's assign some Blog." });
         }
 
@@ -243,6 +243,8 @@ export const updateBlogCategoryStatus = async (req,res) => {
             email: email,
             action: `Status Update Product Category: ${categoryId}`
         })
+
+        await category.save();
 
         return res.status(200).json({success:true, message:"Product Category Status Update Sucessfully."});
     }

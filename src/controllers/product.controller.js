@@ -667,20 +667,18 @@ export const deleteProduct = async (req, res) => {
 
 export const getProductBySlug = async (req, res) => {
     try {
-        const { slug, language } = req.params;
+        const { slug} = req.params;
 
-        if (!slug?.trim() || !language?.trim()) {
+        if (!slug?.trim()) {
             return res.status(400).json({
                 success: false,
                 message: "Language and slug both are required."
             });
         }
 
-        const selectedLanguage = language.toLowerCase().trim();
 
         const product = await Product.findOne({
             slug: slug.trim(),
-            language: language?.trim()
         })
             .populate({
                 path: "categoryId",
@@ -715,11 +713,10 @@ export const getProducts = async (req, res) => {
             limit = 10,
             search = "",
             categoryId,
-            status,
             language
         } = req.query;
 
-        if (!language?.trim()) {
+        if (!language?.trim() && !categoryId?.trim()) {
             return res.status(400).json({
                 success: false,
                 message: "Language is required."
@@ -765,26 +762,14 @@ export const getProducts = async (req, res) => {
             filter.categoryId = categoryId;
         }
 
-        if (status !== undefined) {
-            filter.status = status === "true";
-        }
+        filter.status = true;
 
-        filter.language = language.toLowerCase().trim()
+        if(language?.trim()){
+            filter.language = language.toLowerCase().trim()
+        }
 
         const [products, total] = await Promise.all([
             Product.find(filter)
-                .select(`
-                    _id
-                    categoryId
-                    slug
-                    name
-                    rating
-                    featuredImage
-                    galleryImages
-                    status
-                    seo
-                    ${selectedLanguage}
-                `)
                 .populate({
                     path: "categoryId",
                     select: "_id slug seo"
@@ -817,7 +802,7 @@ export const getProducts = async (req, res) => {
 
 export const updateStatus = async (req, res) => {
     try {
-        const { productId } = req.body;
+        const { productId } = req.params;
         const userName = req.user?.name;
         const userId = req.user?._id;
         const email = req.user?.email;
@@ -833,6 +818,8 @@ export const updateStatus = async (req, res) => {
         }
 
         product.status = !product.status
+
+        await product.save();
 
         await Log.create({
             name: userName,
@@ -857,7 +844,7 @@ export const getProductsByAdmin = async (req, res) => {
             categoryId,
             status,
             language
-        } = req.body;
+        } = req.query;
 
         const currentPage = Math.max(1, Number(page) || 1);
         const perPage = Math.max(1, Math.min(100, Number(limit) || 10));

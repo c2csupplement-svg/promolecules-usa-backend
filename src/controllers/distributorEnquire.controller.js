@@ -59,16 +59,18 @@ export const getEnquire = async (req, res) => {
     try {
         const { page = 1,
             limit = 10,
-            search = ""} = req.body;
+            search} = req.body;
 
             const currentPage = Math.max(1, Number(page) || 1);
             const perPage = Math.max(1, Math.min(100, Number(limit) || 10));
 
             const filter = {};
 
-            if(search?.trim){
-                filter.status = search
+            if(search?.trim !== undefined){
+                filter.name = search
             }
+
+            console.log(filter)
 
             const [enquire, total] = await Promise.all([
                 DistributorContact.find(filter)
@@ -77,7 +79,7 @@ export const getEnquire = async (req, res) => {
                 .limit(perPage)
                 .lean(),
 
-            enquire.countDocuments(filter)
+            DistributorContact.countDocuments(filter)
             ]);
 
             return res.status(200).json({success:true, count: enquire.length,

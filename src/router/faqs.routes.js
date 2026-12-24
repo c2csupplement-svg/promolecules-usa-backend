@@ -16,11 +16,11 @@ const router = express.Router();
 
 router.post("/add", requiredToLogin, addFaqs);
 router.put("/update/:faqId", requiredToLogin, updateFaqs);
-router.delete("/delete", requiredToLogin, deleteFaqs);
+router.delete("/delete/:faqId", requiredToLogin, deleteFaqs);
 
 router.get("/get", getFaq);
 router.get("/admin/get", requiredToLogin, getFaqAdmin);
 
-router.patch("/status", requiredToLogin, updateFaqStatus);
+router.patch("/status/:faqId", requiredToLogin, updateFaqStatus);
 
 export default router;

@@ -32,11 +32,11 @@ router.put("/update/:productId",requiredToLogin,upload.fields([
 
 router.delete("/delete/:productId",requiredToLogin,deleteProduct);
 
-router.get("/slug/:slug/:language",getProductBySlug);
+router.get("/slug/:slug/",getProductBySlug);
 
 router.get("/",getProducts);
 
-router.patch("/status",requiredToLogin,updateStatus
+router.patch("/status/:productId",requiredToLogin,updateStatus
 );
 
 router.get("/admin",requiredToLogin,getProductsByAdmin);

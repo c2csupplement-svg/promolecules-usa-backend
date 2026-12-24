@@ -10,7 +10,7 @@ const distributorSchema = new Schema({
     },
     brochure: String,
     banner: String,
-    faq: [{ questions: String, answer: String }],
+    faq: [{ question: String, answer: String }],
     reviews: [{
         name: String,
         rating: Number,

@@ -287,6 +287,13 @@ export const updateBanner = async (req, res) => {
             oldImages.filter(Boolean).map(removeImage)
         );
 
+        await Log.create({
+            name: name,
+            email: email,
+            userId: _id,
+            action: `Update Banners: ${bannerId}`
+        })
+
         return res.status(200).json({
             success: true,
             message: "Banner updated successfully.",
@@ -371,13 +378,6 @@ export const getBanner = async (req, res) => {
 
 export const getBanners = async (req, res) => {
     try {
-
-        if (!isValidId(bannerId)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid banner ID."
-            });
-        }
 
         const banner = await Banner.find({status: true}).lean();
 
@@ -512,19 +512,7 @@ export const updateBannerStatus = async (req, res) => {
             });
         }
 
-        const banner = await Banner.findOneAndUpdate(
-            { _id: bannerId },
-            [
-                {
-                    $set: {
-                        status: { $not: "$status" }
-                    }
-                }
-            ],
-            {
-                new: true
-            }
-        );
+        const banner = await Banner.findById(bannerId);
 
         if (!banner) {
             return res.status(404).json({
@@ -533,10 +521,13 @@ export const updateBannerStatus = async (req, res) => {
             });
         }
 
+        banner.status = !banner.status;
+
+        await banner.save();
+
         return res.status(200).json({
             success: true,
             message: "Banner status updated successfully.",
-            status: banner.status
         });
 
     } catch (err) {

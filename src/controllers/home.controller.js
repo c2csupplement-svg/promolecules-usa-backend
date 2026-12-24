@@ -1,11 +1,13 @@
 
 import mongoose from "mongoose";
 import Home from "../models/home.model.js";
-import { uploadToCloudinary } from "../utils/cloudinary.js";
+import {
+    uploadToCloudinary,
+    deleteFromCloudinary
+} from "../utils/cloudinary.js";
 import Log from "../models/log.model.js";
 
 const CLOUDINARY_FOLDER = "home/categories";
-
 const CATEGORY_FILE_PATTERN = /^category_(\d+)$/;
 
 const parseJSON = (value, fallback = undefined) => {
@@ -40,11 +42,118 @@ const handleError = (res, error) => {
     });
 };
 
-const sendNotFound = (res) =>
-    res.status(404).json({
+const sendNotFound = (res) => {
+    return res.status(404).json({
         success: false,
         message: "Home content not found."
     });
+};
+
+const getPublicId = (imageUrl) => {
+    if (!imageUrl) return null;
+
+    try {
+        const pathname = new URL(imageUrl).pathname;
+        const uploadIndex = pathname.indexOf("/upload/");
+
+        if (uploadIndex === -1) return null;
+
+        let publicId = pathname
+            .substring(uploadIndex + 8)
+            .replace(/^v\d+\//, "");
+
+        publicId = publicId.replace(/\.[^/.]+$/, "");
+
+        return publicId || null;
+    } catch {
+        return null;
+    }
+};
+
+const deleteImage = async (imageUrl) => {
+    const publicId = getPublicId(imageUrl);
+
+    if (!publicId) return;
+
+    await deleteFromCloudinary(publicId);
+};
+
+const deleteImages = async (images = []) => {
+    const uniqueImages = [...new Set(images.filter(Boolean))];
+
+    const results = await Promise.allSettled(
+        uniqueImages.map(deleteImage)
+    );
+
+    results.forEach((result) => {
+        if (result.status === "rejected") {
+            console.error(
+                "Cloudinary Image Deletion Error:",
+                result.reason
+            );
+        }
+    });
+};
+
+const uploadCategoryImages = async (files = []) => {
+    const uploadedFiles = files.filter((file) =>
+        CATEGORY_FILE_PATTERN.test(file.fieldname || "")
+    );
+
+    const imageUrls = {};
+    const uploadedImages = [];
+
+    try {
+        for (const file of uploadedFiles) {
+            if (!file.buffer) {
+                throw new Error(
+                    `Image buffer missing for ${file.fieldname}.`
+                );
+            }
+
+            const [, index] = file.fieldname.match(
+                CATEGORY_FILE_PATTERN
+            );
+
+            const result = await uploadToCloudinary(
+                file.buffer,
+                CLOUDINARY_FOLDER
+            );
+
+            if (!result?.secure_url) {
+                throw new Error(
+                    `Image upload failed for ${file.fieldname}.`
+                );
+            }
+
+            imageUrls[index] = result.secure_url;
+            uploadedImages.push(result.secure_url);
+        }
+
+        return {
+            imageUrls,
+            uploadedImages
+        };
+    } catch (error) {
+        await deleteImages(uploadedImages);
+        throw error;
+    }
+};
+
+const mergeCategoryImages = ({
+    categories = [],
+    imageUrls = {},
+    existingCategories = []
+}) => {
+    return categories.map((category, index) => ({
+        ...category,
+        image:
+            imageUrls[index] ||
+            category.image ||
+            existingCategories[index]?.image ||
+            ""
+    }));
+};
 
 const validateHomeData = (data) => {
     if (
@@ -73,63 +182,41 @@ const validateHomeData = (data) => {
     }
 };
 
-const uploadCategoryImages = async (files = []) => {
-    const uploadedFiles = files.filter(file =>
-        CATEGORY_FILE_PATTERN.test(file.fieldname || "")
-    );
+const getCategoryImages = (categories = []) => {
+    if (!Array.isArray(categories)) return [];
 
-    const results = await Promise.all(
-        uploadedFiles.map(async file => {
-            const [, index] = file.fieldname.match(
-                CATEGORY_FILE_PATTERN
-            );
-
-            const result = await uploadToCloudinary(
-                file.buffer,
-                CLOUDINARY_FOLDER
-            );
-
-            if (!result?.secure_url) {
-                throw new Error("Category image upload failed.");
-            }
-
-            return {
-                index: Number(index),
-                image: result.secure_url
-            };
-        })
-    );
-
-    return Object.fromEntries(
-        results.map(({ index, image }) => [index, image])
-    );
+    return categories
+        .map((category) => category?.image)
+        .filter(Boolean);
 };
 
-const mergeCategoryImages = ({
-    categories = [],
-    imageUrls = {},
-    existingCategories = []
-}) => {
-    return categories.map((category, index) => ({
-        ...category,
-        image:
-            imageUrls[index] ||
-            category.image ||
-            existingCategories[index]?.image ||
-            ""
-    }));
+const createLog = async ({ name, email, userId, action }) => {
+    try {
+        await Log.create({
+            name,
+            email,
+            userId,
+            action
+        });
+    } catch (error) {
+        console.error("Home Log Creation Error:", error);
+    }
 };
 
 export const addHome = async (req, res) => {
+    let uploadedImages = [];
+    let databaseUpdated = false;
+
     try {
         const {
             language,
             languageId,
             trendingcategory,
             reviews,
+            status
         } = req.body;
 
-        const {name, email, _id} = req?.user
+        const { name, email, _id } = req.user;
 
         if (!language?.trim()) {
             return res.status(400).json({
@@ -138,10 +225,10 @@ export const addHome = async (req, res) => {
             });
         }
 
-        if (!languageId || !isValidId(languageId)) {
+        if (!isValidId(languageId)) {
             return res.status(400).json({
                 success: false,
-                message: "Valid language Id is required."
+                message: "Valid language ID is required."
             });
         }
 
@@ -149,6 +236,17 @@ export const addHome = async (req, res) => {
             language: language.trim(),
             languageId
         };
+
+        if (status !== undefined) {
+            if (!["true", "false"].includes(String(status))) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid status value."
+                });
+            }
+
+            homeData.status = status === true || status === "true";
+        }
 
         if (trendingcategory !== undefined) {
             homeData.trendingcategory = parseJSON(trendingcategory);
@@ -160,13 +258,24 @@ export const addHome = async (req, res) => {
 
         validateHomeData(homeData);
 
-        const imageUrls = await uploadCategoryImages(req.files);
+        const { imageUrls, uploadedImages: newImages } =
+            await uploadCategoryImages(req.files);
+
+        uploadedImages = newImages;
 
         if (Object.keys(imageUrls).length) {
-            if (!homeData.trendingcategory?.category) {
+            if (!Array.isArray(homeData.trendingcategory?.category)) {
                 throw new Error(
                     "Category array is required when uploading category images."
                 );
+            }
+
+            if (
+                Object.keys(imageUrls).some(
+                    (index) => !homeData.trendingcategory.category[Number(index)]
+                )
+            ) {
+                throw new Error("Category index does not exist.");
             }
 
             homeData.trendingcategory.category = mergeCategoryImages({
@@ -176,28 +285,32 @@ export const addHome = async (req, res) => {
         }
 
         const home = await Home.create(homeData);
+        databaseUpdated = true;
 
-        await Log.create({
-            name:name,
-            email: email,
+        await createLog({
+            name,
+            email,
             userId: _id,
             action: "Add Home Data"
-        })
+        });
 
         return res.status(201).json({
             success: true,
             message: "Home content added successfully.",
             home
         });
-
     } catch (error) {
+        if (!databaseUpdated) {
+            await deleteImages(uploadedImages);
+        }
+
         return handleError(res, error);
     }
 };
 
-
 export const updateHome = async (req, res) => {
-    const uploadedImages = [];
+    let uploadedImages = [];
+    let databaseUpdated = false;
 
     try {
         const { homeId } = req.params;
@@ -220,7 +333,8 @@ export const updateHome = async (req, res) => {
             language,
             languageId,
             trendingcategory,
-            reviews
+            reviews,
+            status
         } = req.body;
 
         const updateData = {};
@@ -247,6 +361,17 @@ export const updateHome = async (req, res) => {
             updateData.languageId = languageId;
         }
 
+        if (status !== undefined) {
+            if (!["true", "false"].includes(String(status))) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid status value."
+                });
+            }
+
+            updateData.status = status === true || status === "true";
+        }
+
         const existingTrending =
             home.trendingcategory?.toObject?.() ||
             home.trendingcategory ||
@@ -254,6 +379,8 @@ export const updateHome = async (req, res) => {
 
         const existingCategories =
             existingTrending.category || [];
+
+        const oldCategoryImages = getCategoryImages(existingCategories);
 
         if (trendingcategory !== undefined) {
             const parsedTrending = parseJSON(trendingcategory);
@@ -285,20 +412,18 @@ export const updateHome = async (req, res) => {
                 throw new Error("Existing category must be an array.");
             }
 
-            const imageUrls = await uploadCategoryImages(req.files);
+            const { imageUrls, uploadedImages: newImages } =
+                await uploadCategoryImages(req.files);
 
-            Object.values(imageUrls).forEach(url => {
-                if (url) uploadedImages.push(url);
-            });
+            uploadedImages.push(...newImages);
 
             if (
                 incomingCategories === undefined &&
                 Object.keys(imageUrls).length
             ) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Category array is required when uploading category images."
-                });
+                throw new Error(
+                    "Category array is required when uploading category images."
+                );
             }
 
             updateData.trendingcategory = {
@@ -307,6 +432,14 @@ export const updateHome = async (req, res) => {
             };
 
             if (incomingCategories !== undefined) {
+                if (
+                    Object.keys(imageUrls).some(
+                        (index) => !incomingCategories[Number(index)]
+                    )
+                ) {
+                    throw new Error("Category index does not exist.");
+                }
+
                 updateData.trendingcategory.category =
                     mergeCategoryImages({
                         categories: incomingCategories,
@@ -319,21 +452,17 @@ export const updateHome = async (req, res) => {
                 throw new Error("Existing category must be an array.");
             }
 
-            const imageUrls = await uploadCategoryImages(req.files);
+            const { imageUrls, uploadedImages: newImages } =
+                await uploadCategoryImages(req.files);
 
-            Object.values(imageUrls).forEach(url => {
-                if (url) uploadedImages.push(url);
-            });
+            uploadedImages.push(...newImages);
 
             if (
                 Object.keys(imageUrls).some(
-                    index => !existingCategories[Number(index)]
+                    (index) => !existingCategories[Number(index)]
                 )
             ) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Category index does not exist."
-                });
+                throw new Error("Category index does not exist.");
             }
 
             updateData.trendingcategory = {
@@ -364,6 +493,8 @@ export const updateHome = async (req, res) => {
             });
         }
 
+        validateHomeData(updateData);
+
         const updatedHome = await Home.findByIdAndUpdate(
             homeId,
             { $set: updateData },
@@ -377,7 +508,21 @@ export const updateHome = async (req, res) => {
             throw new Error("Home content update failed.");
         }
 
-        await Log.create({
+        databaseUpdated = true;
+
+        const newCategoryImages = getCategoryImages(
+            updatedHome.trendingcategory?.category
+        );
+
+        const retainedImages = new Set(newCategoryImages);
+
+        const replacedImages = oldCategoryImages.filter(
+            (image) => !retainedImages.has(image)
+        );
+
+        await deleteImages(replacedImages);
+
+        await createLog({
             name,
             email,
             userId: _id,
@@ -389,11 +534,10 @@ export const updateHome = async (req, res) => {
             message: "Home content updated successfully.",
             home: updatedHome
         });
-
     } catch (error) {
-        await Promise.allSettled(
-            uploadedImages.map(removeImage)
-        );
+        if (!databaseUpdated) {
+            await deleteImages(uploadedImages);
+        }
 
         return handleError(res, error);
     }
@@ -402,7 +546,7 @@ export const updateHome = async (req, res) => {
 export const deleteHome = async (req, res) => {
     try {
         const { homeId } = req.params;
-        const {name, email, _id} = req?.user;
+        const { name, email, _id } = req.user;
 
         if (!isValidId(homeId)) {
             return res.status(400).json({
@@ -413,152 +557,284 @@ export const deleteHome = async (req, res) => {
 
         const home = await Home.findByIdAndDelete(homeId);
 
-        if (!home) return sendNotFound(res);
+        if (!home) {
+            return sendNotFound(res);
+        }
 
-        await Log.create({
-            name:name,
-            email: email,
+        const categoryImages = getCategoryImages(
+            home.trendingcategory?.category
+        );
+
+        await deleteImages(categoryImages);
+
+        await createLog({
+            name,
+            email,
             userId: _id,
-            action: `Delete home data ${homeId}`
-        })
+            action: `Delete Home Data ${homeId}`
+        });
 
         return res.status(200).json({
             success: true,
             message: "Home content deleted successfully."
         });
-
     } catch (error) {
         return handleError(res, error);
     }
 };
 
+
 export const getHome = async (req, res) => {
     try {
-        const { language } = req.body;
+        const language = req.query.language;
 
         if (!language?.trim()) {
-            return res.status(400).json({ success: false, message: "Language is required." });
+            return res.status(400).json({
+                success: false,
+                message: "Language is required."
+            });
         }
 
-        const homeData = await Home.findOne({ language: language, status: true });
+        const home = await Home.aggregate([
+            {
+                $match: {
+                    language: language.trim().toLowerCase(),
+                    status: true
+                }
+            },
+            {
+                $project: {
+                    language: 1,
+                    languageId: 1,
+                    reviews: 1,
+                    trendingcategory: {
+                        description: "$trendingcategory.description",
+                        category: {
+                            $filter: {
+                                input: {
+                                    $ifNull: ["$trendingcategory.category", []]
+                                },
+                                as: "category",
+                                cond: {
+                                    $eq: ["$$category.status", true]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        ]);
 
-        if (!homeData) {
-            return res.status(404).json({ success: false, message: "Home data not found." });
+        if (!home.length) {
+            return sendNotFound(res);
         }
 
-        return res.status(200).json({ success: false, home: homeData })
+        return res.status(200).json({
+            success: true,
+            message: "Home data fetched successfully.",
+            home: home
+        });
+    } catch (error) {
+        return handleError(res, error);
     }
-    catch (err) {
-        return res.status(500).json({ success: false, message: err.message })
-    }
-}
+};
+
 
 export const getHomeByAdmin = async (req, res) => {
     try {
-        const { language } = req.body;
+        const { language, status } = req.query;
 
-        let filter = {};
+        const filter = {};
 
-        if(language){
-            filter.language = language
+        if (language?.trim()) {
+            filter.language = language.trim();
         }
 
-        const homeData = await Home.find(filter);
+        if (status !== undefined && status !== "") {
+            if (!["true", "false"].includes(String(status))) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid status value."
+                });
+            }
 
-        if (homeData.length === 0) {
-            return res.status(404).json({ success: false, message: "Home data not found." });
+            filter.status = status === "true";
         }
 
-        return res.status(200).json({ success: false, home: homeData })
+        const home = await Home.find(filter)
+            .sort({ createdAt: -1 })
+            .lean();
+
+        return res.status(200).json({
+            success: true,
+            message: "Home data fetched successfully.",
+            count: home.length,
+            home
+        });
+    } catch (error) {
+        return handleError(res, error);
     }
-    catch (err) {
-        return res.status(500).json({ success: false, message: err.message })
-    }
-}
+};
 
 export const updateCategoryStatus = async (req, res) => {
     try {
         const { homeId, categoryId } = req.body;
-        const {name, email, _id} = req?.user;
+        const { name, email, _id } = req.user;
 
-        if (!homeId?.trim() || !categoryId?.trim()) {
-            return res.status(400).json({ success: false, message: "Home and category id both are required." });
+        if (!isValidId(homeId) || !isValidId(categoryId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid home ID and category ID are required."
+            });
         }
 
-        const homeData = await Home.findById(homeId);
+        const home = await Home.findById(homeId);
 
-        if (!homeData) {
-            return res.status(404).json({ success: false, message: "Home data not found." });
+        if (!home) {
+            return sendNotFound(res);
         }
 
-        const categoryData = homeData.trendingcategory?.category;
+        const categories = home.trendingcategory?.category || [];
 
-        if (!categoryData.length === 0) {
-            return res.status(404).json({ success: false, message: "Category data not found." });
+        if (!categories.length) {
+            return res.status(404).json({
+                success: false,
+                message: "Category data not found."
+            });
         }
 
-        const changeflag = false
+        const category = categories.id(categoryId);
 
-        for (let i = 0; i < categoryData.length; i++) {
-            if (categoryData[i]._id === categoryId) {
-                categoryData[i].status = !categoryData[i].status;
-                changeflag = true;
-                break
-            }
+        if (!category) {
+            return res.status(404).json({
+                success: false,
+                message: "Category not found."
+            });
         }
 
-        if (!changeflag) {
-            return res.status(404).json({ success: false, message: "Category not found." })
-        }
+        category.status = !category.status;
 
-        homeData.trendingcategory.category = categoryData;
+        await home.save();
 
-        await homeData.save();
-
-        await Log.create({
-            name:name,
-            email: email,
+        await createLog({
+            name,
+            email,
             userId: _id,
-            action: `Update home Data category: ${categoryId}`
-        })
+            action: `Update Home Category Status: ${categoryId}`
+        });
 
-        return res.status(200).json({success:false, message:"Status update successfully"})
+        return res.status(200).json({
+            success: true,
+            message: "Category status updated successfully.",
+            status: category.status
+        });
+    } catch (error) {
+        return handleError(res, error);
     }
-    catch (err) {
-        return res.status(500).json({ success: false, message: err.message });
-    }
-}
+};
 
 export const updateHomeStatus = async (req, res) => {
-    try{
-        const {homeId} = req.params;
-        const {name, email, _id} = req?.user;
+    try {
+        const { homeId } = req.params;
+        const { name, email, _id } = req.user;
 
-        if(!homeId?.trim()){
-            return res.status(400).json({success:false, message: "Home Id is required."});
+        if (!isValidId(homeId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid home ID is required."
+            });
         }
 
-        const homeData = await Home.findById(homeId);
+        const home = await Home.findById(homeId);
 
-        if(!homeData){
-            return res.status(404).json({success:false, message: "Home data not found."});
+        if (!home) {
+            return sendNotFound(res);
         }
 
-        homeData.status = !homeData.status;
+        home.status = !home.status;
 
-        await homeData.save();
+        await home.save();
 
-        await Log.create({
-            name:name,
-            email: email,
+        await createLog({
+            name,
+            email,
             userId: _id,
-            action: `Update Status of home data: ${homeId}`
-        })
+            action: `Update Home Status: ${homeId}`
+        });
 
-        return res.status(200).json({success:false, message: "Status update successfully."});
+        return res.status(200).json({
+            success: true,
+            message: "Home status updated successfully.",
+            status: home.status
+        });
+    } catch (error) {
+        return handleError(res, error);
     }
-    catch(err){
-        return res.status(500).json({success:false, message: err.message});
-    }
-}
+};
 
+export const addReview = async (req, res) => {
+    try {
+        const {
+            name,
+            rating,
+            review,
+            country,
+            homeId
+        } = req.body;
+
+        if (
+            !name?.trim() ||
+            rating === undefined ||
+            !review?.trim() ||
+            !country?.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Name, rating, review and country are required."
+            });
+        }
+
+        if (!isValidId(homeId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid home ID is required."
+            });
+        }
+
+        const numericRating = Number(rating);
+
+        if (
+            !Number.isFinite(numericRating) ||
+            numericRating < 1 ||
+            numericRating > 5
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Rating must be between 1 and 5."
+            });
+        }
+
+        const home = await Home.findById(homeId);
+
+        if (!home) {
+            return sendNotFound(res);
+        }
+
+        home.reviews.push({
+            name: name.trim(),
+            rating: numericRating,
+            review: review.trim(),
+            country: country.trim()
+        });
+
+        await home.save();
+
+        return res.status(201).json({
+            success: true,
+            message: "Review added successfully.",
+            reviews: home.reviews
+        });
+    } catch (error) {
+        return handleError(res, error);
+    }
+};

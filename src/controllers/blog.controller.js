@@ -436,7 +436,7 @@ export const updateBlog = async (req, res) => {
 export const deleteBlog = async (req, res) => {
     try {
         const { blogId } = req.params;
-        const {name, email, _id} = req?.user;
+        const { name, email, _id } = req?.user;
         if (!isValidId(blogId)) {
             return res.status(400).json({
                 success: false,
@@ -480,9 +480,9 @@ export const deleteBlog = async (req, res) => {
 
 export const getBlogBySlug = async (req, res) => {
     try {
-        const { slug, language } = req.params;
+        const { slug, } = req.params;
 
-        if (!slug?.trim() || !language?.trim()) {
+        if (!slug?.trim()) {
             return res.status(400).json({
                 success: false,
                 message: "Language and slug are required."
@@ -491,7 +491,6 @@ export const getBlogBySlug = async (req, res) => {
 
         const blog = await Blog.findOne({
             slug: slug.trim(),
-            language: language.trim().toLowerCase(),
             status: true
         })
             .populate({
@@ -520,7 +519,6 @@ export const getBlogs = async (req, res) => {
             limit = 10,
             search = "",
             categoryId,
-            status,
             language,
             languageId
         } = req.query;
@@ -556,16 +554,10 @@ export const getBlogs = async (req, res) => {
             filter.categoryId = new mongoose.Types.ObjectId(categoryId);
         }
 
-        if (status !== undefined && status !== "") {
-            if (!["true", "false"].includes(String(status))) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Invalid status value."
-                });
-            }
 
-            filter.status = status === "true";
-        }
+
+        filter.status = true;
+
 
         if (search?.trim()) {
             const searchRegex = new RegExp(
@@ -651,14 +643,12 @@ export const getBlogs = async (req, res) => {
 
 export const getBlogsByAdmin = async (req, res) => {
     try {
-        const {
-            page = 1,
-            limit = 10,
-            search = "",
+
+        const { page = 1,
+            limit = 10, search,
             categoryId,
             status,
-            language
-        } = req.body;
+            language } = req.query
 
         const currentPage = Math.max(1, Number(page) || 1);
         const perPage = Math.max(1, Math.min(100, Number(limit) || 10));
@@ -804,24 +794,24 @@ export const getBlogsByAdmin = async (req, res) => {
 };
 
 export const updateBlogStatus = async (req, res) => {
-    try{
-        const {blogId} = req.params;
-        const {name, email, _id} = req?.user;
+    try {
+        const { blogId } = req.params;
+        const { name, email, _id } = req?.user;
 
-        if(blogId){
-            return res.status(400).json({success:false, message: "Blog id is required."});
+        if (!blogId) {
+            return res.status(400).json({ success: false, message: "Blog id is required." });
         }
 
         const blog = await Blog.findById(blogId);
 
-        if(!blog){
-            return res.status(404).json({success: false, message: "Blog not found."});
+        if (!blog) {
+            return res.status(404).json({ success: false, message: "Blog not found." });
         }
 
         blog.status = !blog.status;
 
         await blog.save();
-        
+
         await Log.create({
             name: name,
             userId: _id,
@@ -829,10 +819,10 @@ export const updateBlogStatus = async (req, res) => {
             action: `Update Blog Status: ${blogId}`
         })
 
-        return res.status(200).json({success:false, message: "Blog Status successfully."})
+        return res.status(200).json({ success: true, message: "Blog Status successfully." })
     }
-    catch(err){
-        return res.status(500).json({success:false, message: err.message})
+    catch (err) {
+        return res.status(500).json({ success: false, message: err.message })
     }
 }
 

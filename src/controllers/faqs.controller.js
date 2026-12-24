@@ -26,7 +26,7 @@ export const addFaqs = async (req, res) => {
                     action: "Add Faq"
                 })
 
-        return res.status(200).json({ success: false, message: "Faq add successfully." });
+        return res.status(200).json({ success: true, message: "Faq add successfully." });
     }
     catch (err) {
         return res.status(500).json({ success: false, message: err.message });
@@ -37,6 +37,8 @@ export const updateFaqs = async (req, res) => {
     try {
         const { language, languageId, question, answer, status } = req.body;
         const {name, email, _id} = req?.user;
+
+        const {faqId} = req.params;
 
         if (!faqId?.trim()) {
             return res.status(400).json({ success: false, message: "Faq Id is required." });
@@ -73,7 +75,7 @@ export const updateFaqs = async (req, res) => {
                     action: `Update faq: ${faqId}`
                 })
 
-        return res.status(200).json({ success: false, message: "Faq update successfully." });
+        return res.status(200).json({ success: true, message: "Faq update successfully." });
     }
     catch (err) {
         return res.status(500).json({ success: false, message: err.message });
@@ -82,7 +84,7 @@ export const updateFaqs = async (req, res) => {
 
 export const deleteFaqs = async (req, res) => {
     try {
-        const { faqId } = req.body;
+        const { faqId } = req.params;
         const {name, email, _id} = req?.user;
 
         if (!faqId) {
@@ -102,7 +104,7 @@ export const deleteFaqs = async (req, res) => {
             action: "Delete faq"
         })
 
-        return res.status(200).json({ success: false, message: "Faq delete successfully." });
+        return res.status(200).json({ success: true, message: "Faq delete successfully." });
     }
     catch (err) {
         return res.status(500).json({ success: false, message: err.message })
@@ -114,7 +116,9 @@ export const getFaq = async (req, res) => {
 
         const {language} = req.body;
 
-        const faq = await faq.find({language: language,status: true});
+
+
+        const faq = await Faqs.find({language: language,status: true});
 
         if(faq.length === 0){
             return res.status(404).json({success:false, message:"faq is found."});
@@ -138,7 +142,7 @@ export const getFaqAdmin = async (req, res) => {
             filter.language = language
         }
 
-        const faq = await faq.find(filter);
+        const faq = await Faqs.find(filter);
 
         if(faq.length === 0){
             return res.status(404).json({success:false, message:"faq is found."});
@@ -153,7 +157,7 @@ export const getFaqAdmin = async (req, res) => {
 
 export const updateFaqStatus = async (req, res) => {
     try{
-        const {faqId} = req.body;
+        const {faqId} = req.params;
         const {name, email, _id} = req?.user;
 
         if(!faqId?.trim()){
