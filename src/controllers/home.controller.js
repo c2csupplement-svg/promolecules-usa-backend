@@ -1,24 +1,17 @@
 
 import mongoose from "mongoose";
 import Home from "../models/home.model.js";
-import { uploadToCloudinary } from "../utils/cloudinary.js";
+import {
+    uploadToCloudinary,
+    deleteFromCloudinary
+} from "../utils/cloudinary.js";
+import Log from "../models/log.model.js";
 
-const LANGUAGE_FIELDS = [
-    "english",
-    "arabic",
-    "farsi",
-    "french",
-    "malay",
-    "postuguese",
-    "russian",
-    "spainsh",
-    "uzbek",
-];
-
-const CATEGORY_FILE_PATTERN = /^([a-z]+)_category_(\d+)$/;
 const CLOUDINARY_FOLDER = "home/categories";
+const CATEGORY_FILE_PATTERN = /^category_(\d+)$/;
 
-const parseJSON = (value) => {
+const parseJSON = (value, fallback = undefined) => {
+    if (value === undefined) return fallback;
     if (typeof value !== "string") return value;
 
     try {
@@ -26,24 +19,6 @@ const parseJSON = (value) => {
     } catch {
         throw new Error("Invalid JSON format.");
     }
-};
-
-const toPlainObject = (value) => {
-    if (!value) return {};
-
-    return typeof value.toObject === "function"
-        ? value.toObject()
-        : value;
-};
-
-const getLanguageFromHome = (home, language) => {
-    if (!home) return {};
-
-    return toPlainObject(
-        typeof home.get === "function"
-            ? home.get(language)
-            : home[language]
-    );
 };
 
 const isValidId = (id) => mongoose.isValidObjectId(id);
@@ -54,310 +29,516 @@ const handleError = (res, error) => {
     const clientError =
         error.name === "ValidationError" ||
         error.name === "CastError" ||
-        /required|invalid|must be|array/i.test(error.message || "");
+        error.code === 11000 ||
+        /required|invalid|must be|array|object/i.test(error.message || "");
 
-    return res.status(clientError ? 400 : 500).json({
+    return res.status(
+        error.code === 11000 ? 409 : clientError ? 400 : 500
+    ).json({
         success: false,
-        message: error.message || "Something went wrong.",
+        message: error.code === 11000
+            ? "Home content already exists."
+            : error.message || "Something went wrong."
     });
 };
 
-const sendNotFound = (res) =>
-    res.status(404).json({
+const sendNotFound = (res) => {
+    return res.status(404).json({
         success: false,
-        message: "Home content not found.",
+        message: "Home content not found."
     });
-
-const getLanguages = (body, required = false) => {
-    const languages = {};
-
-    for (const language of LANGUAGE_FIELDS) {
-        const rawData = body[language];
-
-        if (rawData === undefined) {
-            if (required) {
-                throw new Error(`${language} content is required.`);
-            }
-
-            continue;
-        }
-
-        const data = parseJSON(rawData);
-
-        if (!data || typeof data !== "object" || Array.isArray(data)) {
-            throw new Error(`${language} content must be an object.`);
-        }
-
-        const trendingCategory = data.trendingcategory;
-
-        if (
-            trendingCategory !== undefined &&
-            (
-                !trendingCategory ||
-                typeof trendingCategory !== "object" ||
-                Array.isArray(trendingCategory)
-            )
-        ) {
-            throw new Error(
-                `${language} trendingcategory must be an object.`
-            );
-        }
-
-        if (
-            trendingCategory?.category !== undefined &&
-            !Array.isArray(trendingCategory.category)
-        ) {
-            throw new Error(`${language} category must be an array.`);
-        }
-
-        if (
-            data.reviews !== undefined &&
-            !Array.isArray(data.reviews)
-        ) {
-            throw new Error(`${language} reviews must be an array.`);
-        }
-
-        languages[language] = data;
-    }
-
-    return languages;
 };
 
-const getUploadedCategoryFiles = (files = []) => {
-    const uploadedFiles = {};
+const getPublicId = (imageUrl) => {
+    if (!imageUrl) return null;
 
-    for (const file of files) {
-        const match = file.fieldname?.match(CATEGORY_FILE_PATTERN);
+    try {
+        const pathname = new URL(imageUrl).pathname;
+        const uploadIndex = pathname.indexOf("/upload/");
 
-        if (!match) continue;
+        if (uploadIndex === -1) return null;
 
-        const [, language, index] = match;
+        let publicId = pathname
+            .substring(uploadIndex + 8)
+            .replace(/^v\d+\//, "");
 
-        if (!LANGUAGE_FIELDS.includes(language)) continue;
+        publicId = publicId.replace(/\.[^/.]+$/, "");
 
-        uploadedFiles[`${language}_${index}`] = file;
+        return publicId || null;
+    } catch {
+        return null;
     }
-
-    return uploadedFiles;
 };
 
-const uploadImage = async (file) => {
-    const result = await uploadToCloudinary(
-        file.buffer,
-        CLOUDINARY_FOLDER
+const deleteImage = async (imageUrl) => {
+    const publicId = getPublicId(imageUrl);
+
+    if (!publicId) return;
+
+    await deleteFromCloudinary(publicId);
+};
+
+const deleteImages = async (images = []) => {
+    const uniqueImages = [...new Set(images.filter(Boolean))];
+
+    const results = await Promise.allSettled(
+        uniqueImages.map(deleteImage)
     );
 
-    if (!result?.secure_url) {
-        throw new Error("Category image upload failed.");
-    }
-
-    return result.secure_url;
+    results.forEach((result) => {
+        if (result.status === "rejected") {
+            console.error(
+                "Cloudinary Image Deletion Error:",
+                result.reason
+            );
+        }
+    });
 };
 
 const uploadCategoryImages = async (files = []) => {
-    const uploadedFiles = getUploadedCategoryFiles(files);
-
-    const entries = await Promise.all(
-        Object.entries(uploadedFiles).map(async ([key, file]) => [
-            key,
-            await uploadImage(file),
-        ])
+    const uploadedFiles = files.filter((file) =>
+        CATEGORY_FILE_PATTERN.test(file.fieldname || "")
     );
 
-    return Object.fromEntries(entries);
+    const imageUrls = {};
+    const uploadedImages = [];
+
+    try {
+        for (const file of uploadedFiles) {
+            if (!file.buffer) {
+                throw new Error(
+                    `Image buffer missing for ${file.fieldname}.`
+                );
+            }
+
+            const [, index] = file.fieldname.match(
+                CATEGORY_FILE_PATTERN
+            );
+
+            const result = await uploadToCloudinary(
+                file.buffer,
+                CLOUDINARY_FOLDER
+            );
+
+            if (!result?.secure_url) {
+                throw new Error(
+                    `Image upload failed for ${file.fieldname}.`
+                );
+            }
+
+            imageUrls[index] = result.secure_url;
+            uploadedImages.push(result.secure_url);
+        }
+
+        return {
+            imageUrls,
+            uploadedImages
+        };
+    } catch (error) {
+        await deleteImages(uploadedImages);
+        throw error;
+    }
 };
 
 const mergeCategoryImages = ({
-    languages,
-    imageUrls,
-    existingHome = null,
+    categories = [],
+    imageUrls = {},
+    existingCategories = []
 }) => {
-    const result = {};
-
-    for (const [language, incomingData] of Object.entries(languages)) {
-        const existingLanguage = getLanguageFromHome(
-            existingHome,
-            language
-        );
-
-        const existingTrending =
-            existingLanguage.trendingcategory || {};
-
-        const incomingTrending =
-            incomingData.trendingcategory || {};
-
-        const trendingCategory = {
-            ...existingTrending,
-            ...incomingTrending,
-        };
-
-        if (Array.isArray(incomingTrending.category)) {
-            trendingCategory.category =
-                incomingTrending.category.map((category, index) => ({
-                    ...category,
-                    image:
-                        imageUrls[`${language}_${index}`] ||
-                        category.image ||
-                        existingTrending.category?.[index]?.image ||
-                        "",
-                }));
-        }
-
-        result[language] = {
-            ...existingLanguage,
-            ...incomingData,
-            trendingcategory: trendingCategory,
-        };
-
-        if (
-            incomingData.reviews === undefined &&
-            existingLanguage.reviews !== undefined
-        ) {
-            result[language].reviews = existingLanguage.reviews;
-        }
-    }
-
-    return result;
+    return categories.map((category, index) => ({
+        ...category,
+        image:
+            imageUrls[index] ||
+            category.image ||
+            existingCategories[index]?.image ||
+            ""
+    }));
 };
 
-const applyImageOnlyUpdates = ({
-    updateData,
-    imageUrls,
-    languages,
-    home,
-}) => {
-    for (const [key, imageUrl] of Object.entries(imageUrls)) {
-        const [language, indexValue] = key.split("_");
-        const categoryIndex = Number(indexValue);
+const validateHomeData = (data) => {
+    if (
+        data.trendingcategory !== undefined &&
+        (
+            !data.trendingcategory ||
+            typeof data.trendingcategory !== "object" ||
+            Array.isArray(data.trendingcategory)
+        )
+    ) {
+        throw new Error("Trending category must be an object.");
+    }
 
-        if (languages[language]) {
-            const categories =
-                languages[language].trendingcategory?.category;
+    if (
+        data.trendingcategory?.category !== undefined &&
+        !Array.isArray(data.trendingcategory.category)
+    ) {
+        throw new Error("Category must be an array.");
+    }
 
-            if (!Array.isArray(categories)) {
-                throw new Error(
-                    `${language} category array is required when uploading its category image.`
-                );
-            }
+    if (
+        data.reviews !== undefined &&
+        !Array.isArray(data.reviews)
+    ) {
+        throw new Error("Reviews must be an array.");
+    }
+};
 
-            if (categoryIndex >= categories.length) {
-                throw new Error(
-                    `Category index ${categoryIndex} does not exist in ${language}.`
-                );
-            }
+const getCategoryImages = (categories = []) => {
+    if (!Array.isArray(categories)) return [];
 
-            continue;
-        }
+    return categories
+        .map((category) => category?.image)
+        .filter(Boolean);
+};
 
-        const existingLanguage = getLanguageFromHome(
-            home,
-            language
-        );
-
-        const existingTrending =
-            existingLanguage.trendingcategory || {};
-
-        const existingCategories =
-            existingTrending.category || [];
-
-        if (!existingCategories[categoryIndex]) {
-            throw new Error(
-                `Category index ${categoryIndex} does not exist in ${language}.`
-            );
-        }
-
-        updateData[language] = {
-            ...existingLanguage,
-            trendingcategory: {
-                ...existingTrending,
-                category: existingCategories.map((category, index) =>
-                    index === categoryIndex
-                        ? { ...category, image: imageUrl }
-                        : category
-                ),
-            },
-        };
+const createLog = async ({ name, email, userId, action }) => {
+    try {
+        await Log.create({
+            name,
+            email,
+            userId,
+            action
+        });
+    } catch (error) {
+        console.error("Home Log Creation Error:", error);
     }
 };
 
 export const addHome = async (req, res) => {
-    try {
-        const languages = getLanguages(req.body, true);
-        const imageUrls = await uploadCategoryImages(req.files);
+    let uploadedImages = [];
+    let databaseUpdated = false;
 
-        const homeData = mergeCategoryImages({
-            languages,
-            imageUrls,
-        });
+    try {
+        const {
+            language,
+            languageId,
+            trendingcategory,
+            reviews,
+            status
+        } = req.body;
+
+        const { name, email, _id } = req.user;
+
+        if (!language?.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Language is required."
+            });
+        }
+
+        if (!isValidId(languageId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid language ID is required."
+            });
+        }
+
+        const homeData = {
+            language: language.trim(),
+            languageId
+        };
+
+        if (status !== undefined) {
+            if (!["true", "false"].includes(String(status))) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid status value."
+                });
+            }
+
+            homeData.status = status === true || status === "true";
+        }
+
+        if (trendingcategory !== undefined) {
+            homeData.trendingcategory = parseJSON(trendingcategory);
+        }
+
+        if (reviews !== undefined) {
+            homeData.reviews = parseJSON(reviews);
+        }
+
+        validateHomeData(homeData);
+
+        const { imageUrls, uploadedImages: newImages } =
+            await uploadCategoryImages(req.files);
+
+        uploadedImages = newImages;
+
+        if (Object.keys(imageUrls).length) {
+            if (!Array.isArray(homeData.trendingcategory?.category)) {
+                throw new Error(
+                    "Category array is required when uploading category images."
+                );
+            }
+
+            if (
+                Object.keys(imageUrls).some(
+                    (index) => !homeData.trendingcategory.category[Number(index)]
+                )
+            ) {
+                throw new Error("Category index does not exist.");
+            }
+
+            homeData.trendingcategory.category = mergeCategoryImages({
+                categories: homeData.trendingcategory.category,
+                imageUrls
+            });
+        }
 
         const home = await Home.create(homeData);
+        databaseUpdated = true;
+
+        await createLog({
+            name,
+            email,
+            userId: _id,
+            action: "Add Home Data"
+        });
 
         return res.status(201).json({
             success: true,
             message: "Home content added successfully.",
-            home,
+            home
         });
     } catch (error) {
+        if (!databaseUpdated) {
+            await deleteImages(uploadedImages);
+        }
+
         return handleError(res, error);
     }
 };
 
 export const updateHome = async (req, res) => {
+    let uploadedImages = [];
+    let databaseUpdated = false;
+
     try {
         const { homeId } = req.params;
+        const { name, email, _id } = req.user;
 
         if (!isValidId(homeId)) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid home ID.",
+                message: "Invalid home ID."
             });
         }
 
         const home = await Home.findById(homeId);
 
-        if (!home) return sendNotFound(res);
+        if (!home) {
+            return sendNotFound(res);
+        }
 
-        const languages = getLanguages(req.body);
-        const imageUrls = await uploadCategoryImages(req.files);
+        const {
+            language,
+            languageId,
+            trendingcategory,
+            reviews,
+            status
+        } = req.body;
 
-        if (
-            !Object.keys(languages).length &&
-            !Object.keys(imageUrls).length
-        ) {
+        const updateData = {};
+
+        if (language !== undefined) {
+            if (!language?.trim()) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Language is required."
+                });
+            }
+
+            updateData.language = language.trim();
+        }
+
+        if (languageId !== undefined) {
+            if (!isValidId(languageId)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid language ID."
+                });
+            }
+
+            updateData.languageId = languageId;
+        }
+
+        if (status !== undefined) {
+            if (!["true", "false"].includes(String(status))) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid status value."
+                });
+            }
+
+            updateData.status = status === true || status === "true";
+        }
+
+        const existingTrending =
+            home.trendingcategory?.toObject?.() ||
+            home.trendingcategory ||
+            {};
+
+        const existingCategories =
+            existingTrending.category || [];
+
+        const oldCategoryImages = getCategoryImages(existingCategories);
+
+        if (trendingcategory !== undefined) {
+            const parsedTrending = parseJSON(trendingcategory);
+
+            if (
+                !parsedTrending ||
+                typeof parsedTrending !== "object" ||
+                Array.isArray(parsedTrending)
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Trending category must be an object."
+                });
+            }
+
+            const incomingCategories = parsedTrending.category;
+
+            if (
+                incomingCategories !== undefined &&
+                !Array.isArray(incomingCategories)
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Category must be an array."
+                });
+            }
+
+            if (!Array.isArray(existingCategories)) {
+                throw new Error("Existing category must be an array.");
+            }
+
+            const { imageUrls, uploadedImages: newImages } =
+                await uploadCategoryImages(req.files);
+
+            uploadedImages.push(...newImages);
+
+            if (
+                incomingCategories === undefined &&
+                Object.keys(imageUrls).length
+            ) {
+                throw new Error(
+                    "Category array is required when uploading category images."
+                );
+            }
+
+            updateData.trendingcategory = {
+                ...existingTrending,
+                ...parsedTrending
+            };
+
+            if (incomingCategories !== undefined) {
+                if (
+                    Object.keys(imageUrls).some(
+                        (index) => !incomingCategories[Number(index)]
+                    )
+                ) {
+                    throw new Error("Category index does not exist.");
+                }
+
+                updateData.trendingcategory.category =
+                    mergeCategoryImages({
+                        categories: incomingCategories,
+                        imageUrls,
+                        existingCategories
+                    });
+            }
+        } else if (req.files?.length) {
+            if (!Array.isArray(existingCategories)) {
+                throw new Error("Existing category must be an array.");
+            }
+
+            const { imageUrls, uploadedImages: newImages } =
+                await uploadCategoryImages(req.files);
+
+            uploadedImages.push(...newImages);
+
+            if (
+                Object.keys(imageUrls).some(
+                    (index) => !existingCategories[Number(index)]
+                )
+            ) {
+                throw new Error("Category index does not exist.");
+            }
+
+            updateData.trendingcategory = {
+                ...existingTrending,
+                category: mergeCategoryImages({
+                    categories: existingCategories,
+                    imageUrls,
+                    existingCategories
+                })
+            };
+        }
+
+        if (reviews !== undefined) {
+            updateData.reviews = parseJSON(reviews);
+
+            if (!Array.isArray(updateData.reviews)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Reviews must be an array."
+                });
+            }
+        }
+
+        if (!Object.keys(updateData).length) {
             return res.status(400).json({
                 success: false,
-                message: "No update data provided.",
+                message: "No update data provided."
             });
         }
 
-        const updateData = mergeCategoryImages({
-            languages,
-            imageUrls,
-            existingHome: home,
-        });
-
-        applyImageOnlyUpdates({
-            updateData,
-            imageUrls,
-            languages,
-            home,
-        });
+        validateHomeData(updateData);
 
         const updatedHome = await Home.findByIdAndUpdate(
             homeId,
             { $set: updateData },
             {
                 new: true,
-                runValidators: true,
+                runValidators: true
             }
         ).lean();
+
+        if (!updatedHome) {
+            throw new Error("Home content update failed.");
+        }
+
+        databaseUpdated = true;
+
+        const newCategoryImages = getCategoryImages(
+            updatedHome.trendingcategory?.category
+        );
+
+        const retainedImages = new Set(newCategoryImages);
+
+        const replacedImages = oldCategoryImages.filter(
+            (image) => !retainedImages.has(image)
+        );
+
+        await deleteImages(replacedImages);
+
+        await createLog({
+            name,
+            email,
+            userId: _id,
+            action: `Update Home Data ${homeId}`
+        });
 
         return res.status(200).json({
             success: true,
             message: "Home content updated successfully.",
-            home: updatedHome,
+            home: updatedHome
         });
     } catch (error) {
+        if (!databaseUpdated) {
+            await deleteImages(uploadedImages);
+        }
+
         return handleError(res, error);
     }
 };
@@ -365,86 +546,293 @@ export const updateHome = async (req, res) => {
 export const deleteHome = async (req, res) => {
     try {
         const { homeId } = req.params;
+        const { name, email, _id } = req.user;
 
         if (!isValidId(homeId)) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid home ID.",
+                message: "Invalid home ID."
             });
         }
 
         const home = await Home.findByIdAndDelete(homeId);
 
-        if (!home) return sendNotFound(res);
+        if (!home) {
+            return sendNotFound(res);
+        }
+
+        const categoryImages = getCategoryImages(
+            home.trendingcategory?.category
+        );
+
+        await deleteImages(categoryImages);
+
+        await createLog({
+            name,
+            email,
+            userId: _id,
+            action: `Delete Home Data ${homeId}`
+        });
 
         return res.status(200).json({
             success: true,
-            message: "Home content deleted successfully.",
+            message: "Home content deleted successfully."
         });
     } catch (error) {
         return handleError(res, error);
     }
 };
 
+
 export const getHome = async (req, res) => {
     try {
+        const language = req.query.language;
+
+        if (!language?.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Language is required."
+            });
+        }
+
+        const home = await Home.aggregate([
+            {
+                $match: {
+                    language: language.trim().toLowerCase(),
+                    status: true
+                }
+            },
+            {
+                $project: {
+                    language: 1,
+                    languageId: 1,
+                    reviews: 1,
+                    trendingcategory: {
+                        description: "$trendingcategory.description",
+                        category: {
+                            $filter: {
+                                input: {
+                                    $ifNull: ["$trendingcategory.category", []]
+                                },
+                                as: "category",
+                                cond: {
+                                    $eq: ["$$category.status", true]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        ]);
+
+        if (!home.length) {
+            return sendNotFound(res);
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Home data fetched successfully.",
+            home: home
+        });
+    } catch (error) {
+        return handleError(res, error);
+    }
+};
+
+
+export const getHomeByAdmin = async (req, res) => {
+    try {
+        const { language, status } = req.query;
+
+        const filter = {};
+
+        if (language?.trim()) {
+            filter.language = language.trim();
+        }
+
+        if (status !== undefined && status !== "") {
+            if (!["true", "false"].includes(String(status))) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid status value."
+                });
+            }
+
+            filter.status = status === "true";
+        }
+
+        const home = await Home.find(filter)
+            .sort({ createdAt: -1 })
+            .lean();
+
+        return res.status(200).json({
+            success: true,
+            message: "Home data fetched successfully.",
+            count: home.length,
+            home
+        });
+    } catch (error) {
+        return handleError(res, error);
+    }
+};
+
+export const updateCategoryStatus = async (req, res) => {
+    try {
+        const { homeId, categoryId } = req.body;
+        const { name, email, _id } = req.user;
+
+        if (!isValidId(homeId) || !isValidId(categoryId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid home ID and category ID are required."
+            });
+        }
+
+        const home = await Home.findById(homeId);
+
+        if (!home) {
+            return sendNotFound(res);
+        }
+
+        const categories = home.trendingcategory?.category || [];
+
+        if (!categories.length) {
+            return res.status(404).json({
+                success: false,
+                message: "Category data not found."
+            });
+        }
+
+        const category = categories.id(categoryId);
+
+        if (!category) {
+            return res.status(404).json({
+                success: false,
+                message: "Category not found."
+            });
+        }
+
+        category.status = !category.status;
+
+        await home.save();
+
+        await createLog({
+            name,
+            email,
+            userId: _id,
+            action: `Update Home Category Status: ${categoryId}`
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Category status updated successfully.",
+            status: category.status
+        });
+    } catch (error) {
+        return handleError(res, error);
+    }
+};
+
+export const updateHomeStatus = async (req, res) => {
+    try {
         const { homeId } = req.params;
+        const { name, email, _id } = req.user;
 
         if (!isValidId(homeId)) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid home ID.",
+                message: "Valid home ID is required."
             });
         }
 
-        const home = await Home.findById(homeId).lean();
+        const home = await Home.findById(homeId);
 
-        if (!home) return sendNotFound(res);
+        if (!home) {
+            return sendNotFound(res);
+        }
+
+        home.status = !home.status;
+
+        await home.save();
+
+        await createLog({
+            name,
+            email,
+            userId: _id,
+            action: `Update Home Status: ${homeId}`
+        });
 
         return res.status(200).json({
             success: true,
-            home,
+            message: "Home status updated successfully.",
+            status: home.status
         });
     } catch (error) {
         return handleError(res, error);
     }
 };
 
-export const getHomes = async (req, res) => {
+export const addReview = async (req, res) => {
     try {
-        const page = Math.max(
-            1,
-            Number.parseInt(req.query.page, 10) || 1
-        );
+        const {
+            name,
+            rating,
+            review,
+            country,
+            homeId
+        } = req.body;
 
-        const limit = Math.min(
-            100,
-            Math.max(
-                1,
-                Number.parseInt(req.query.limit, 10) || 10
-            )
-        );
+        if (
+            !name?.trim() ||
+            rating === undefined ||
+            !review?.trim() ||
+            !country?.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Name, rating, review and country are required."
+            });
+        }
 
-        const skip = (page - 1) * limit;
+        if (!isValidId(homeId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid home ID is required."
+            });
+        }
 
-        const [homes, total] = await Promise.all([
-            Home.find()
-                .sort({ createdAt: -1 })
-                .skip(skip)
-                .limit(limit)
-                .lean(),
+        const numericRating = Number(rating);
 
-            Home.countDocuments(),
-        ]);
+        if (
+            !Number.isFinite(numericRating) ||
+            numericRating < 1 ||
+            numericRating > 5
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Rating must be between 1 and 5."
+            });
+        }
 
-        return res.status(200).json({
+        const home = await Home.findById(homeId);
+
+        if (!home) {
+            return sendNotFound(res);
+        }
+
+        home.reviews.push({
+            name: name.trim(),
+            rating: numericRating,
+            review: review.trim(),
+            country: country.trim()
+        });
+
+        await home.save();
+
+        return res.status(201).json({
             success: true,
-            count: homes.length,
-            page,
-            limit,
-            total,
-            totalPages: Math.ceil(total / limit),
-            homes,
+            message: "Review added successfully.",
+            reviews: home.reviews
         });
     } catch (error) {
         return handleError(res, error);

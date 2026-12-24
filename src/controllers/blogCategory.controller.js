@@ -1,9 +1,13 @@
 import BlogCategory from "../models/blogCategory.model.js";
-import Blog from "../models/blog.model.js"
+import Blog from "../models/blog.model.js";
+import Log from "../models/log.model.js"
 
 export const addBlogCategory = async (req, res) => {
     try {
-        const {name, slug, english, arabic, farsi, french, malay, postuguese, russian, spainsh, uzbek, seo } = req.body;
+        const { name, slug, language, languageId, status, relateCategoryId, seo } = req.body;
+        const userName = req.user?.name;
+        const userId = req.user?._id;
+        const email = req.user?.email;
 
         if (!slug?.trim()) {
             return res.status(400).json({ success: false, message: "Slug are required." });
@@ -15,14 +19,13 @@ export const addBlogCategory = async (req, res) => {
             return res.status(400).json({ success: false, message: "Duplicate Blog category slug." })
         }
 
-        if (!name?.trim() || !english?.trim() || !arabic?.trim() || !farsi?.trim() || !malay?.trim() || !french?.trim()
-            || !postuguese?.trim() || !russian?.trim() || !spainsh?.trim() || !uzbek?.trim()) {
-            return res.status(400).json({ success: false, message: "Category name want in all 9 language." });
+        if (!name?.trim() || !language?.trim() || !languageId?.trim()) {
+            return res.status(400).json({ success: false, message: "I want all important value." });
         }
 
         let parsedSeo = {};
 
-        if (seo?.trim()) {
+        if (seo) {
             try {
                 parsedSeo =
                     typeof seo === "string"
@@ -39,17 +42,19 @@ export const addBlogCategory = async (req, res) => {
         await BlogCategory.create({
             name: name?.trim(),
             slug: slug?.trim(),
-            english: english?.trim(),
-            arabic: arabic?.trim(),
-            farsi: farsi?.trim(),
-            malay: malay?.trim(),
-            french: french?.trim(),
-            postuguese: postuguese?.trim(),
-            russian: russian?.trim(),
-            spainsh: spainsh?.trim(),
-            uzbek: uzbek?.trim(),
-            seo: parsedSeo
+            language: language?.trim(),
+            languageId: languageId,
+            seo: parsedSeo,
+            relateCategoryId: relateCategoryId,
+            status: status ?? true
         });
+
+        await Log.create({
+            name: userName,
+            userId: userId,
+            email: email,
+            action: "Add Blog Category"
+        })
 
 
         return res.status(200).json({ success: true, message: "Category add successfully" });
@@ -62,7 +67,10 @@ export const addBlogCategory = async (req, res) => {
 
 export const updateBlogCategory = async (req, res) => {
     try {
-        const {name, categoryId, slug, english, arabic, farsi, french, malay, postuguese, russian, spainsh, uzbek, seo } = req.body;
+        const { name, categoryId, slug, language, languageId, status, relateCategoryId, seo } = req.body;
+        const userName = req.user?.name;
+        const userId = req.user?._id;
+        const email = req.user?.email;
 
         if (!categoryId?.trim()) {
             return res.status(400).json({ success: false, message: "Category Id is required." });
@@ -74,40 +82,49 @@ export const updateBlogCategory = async (req, res) => {
             return res.status(404).json({ success: false, message: "Blog Category not found." });
         }
 
-        if (name?.trim()) {
+        if (name !== undefined) {
             category.name = name?.trim();
         }
-        if (slug?.trim()) {
+
+        if (slug !== undefined) {
             category.slug = slug?.trim();
         }
-        if (english?.trim()) {
-            category.english = english?.trim()
+
+        if (language !== undefined) {
+            category.language = language?.trim();
         }
-        if (arabic?.trim()) {
-            category.arabic = arabic?.trim()
+
+        if (languageId !== undefined) {
+            category.languageId = languageId;
         }
-        if (farsi?.trim()) {
-            category.farsi = farsi?.trim()
+
+        if (status !== undefined) {
+            if (typeof status !== "boolean" && !["true", "false"].includes(status)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Status must be a boolean value."
+                });
+            }
+
+            category.status = status === true || status === "true";
         }
-        if (french?.trim()) {
-            category.french = french?.trim()
+
+        if (relateCategoryId !== undefined) {
+            const relatedIds = typeof relateCategoryId === "string"
+                ? JSON.parse(relateCategoryId)
+                : relateCategoryId;
+
+            if (!Array.isArray(relatedIds)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Related Category Id must be an array."
+                });
+            }
+
+            category.relateCategoryId = relatedIds;
         }
-        if (malay?.trim()) {
-            category.malay = malay?.trim()
-        }
-        if (postuguese?.trim()) {
-            category.postuguese = postuguese?.trim()
-        }
-        if (russian?.trim()) {
-            category.russian = russian?.trim()
-        }
-        if (spainsh?.trim()) {
-            category.spainsh = spainsh?.trim()
-        }
-        if (uzbek?.trim()) {
-            category.uzbek = uzbek?.trim()
-        }
-        if (seo) {
+
+        if (seo !== undefined) {
             category.seo = typeof seo === "string"
                 ? JSON.parse(seo)
                 : seo;
@@ -115,79 +132,125 @@ export const updateBlogCategory = async (req, res) => {
 
         await category.save();
 
-        return res.status(200).json({success:true, message:"Blog Category successfully."})
+        await Log.create({
+            name: userName,
+            userId: userId,
+            email: email,
+            action: `Update Blog Category: ${categoryId}`
+        })
+
+        return res.status(200).json({ success: true, message: "Blog Category successfully." })
     }
     catch (err) {
         return res.status(500).json({ success: false, message: err.message })
     }
-} 
+}
 
 export const deleteBlogCategory = async (req, res) => {
-    try{
-        const {categoryId} = req.body;
+    try {
+        const { categoryId } = req.body;
+        const userName = req.user?.name;
+        const userId = req.user?._id;
+        const email = req.user?.email;
 
-        const isBlogAssign = await Blog.findOne({categoryId:categoryId});
+        const isBlogAssign = await Blog.findOne({ categoryId: categoryId });
 
-        if(!isBlogAssign?.trim()){
-            return res.status(401).json({success:false, message: "Can't delete this category because it's assign some Blog."});
+        if (isBlogAssign?.trim()) {
+            return res.status(401).json({ success: false, message: "Can't delete this category because it's assign some Blog." });
         }
 
         await BlogCategory.findByIdAndDelete(categoryId);
 
-        return res.status(200).json({success:true, message: "Category delete successfully."});
+        if (!BlogCategory) {
+            return res.status(404).json({
+                success: false,
+                message: "Product Category not found."
+            });
+        }
+
+        await Log.create({
+            name: userName,
+            userId: userId,
+            email: email,
+            action: `Delete Blog Category: ${categoryId}`
+        })
+
+        return res.status(200).json({ success: true, message: "Category delete successfully." });
     }
-    catch(err){
+    catch (err) {
         return res.status()
     }
 }
 
 export const getBlogCategory = async (req, res) => {
-    try {
-        const { language } = req.body;
+    try{
+        const {language} = req.body;
 
-        if (!language?.trim()) {
-            return res.status(400).json({
-                success: false,
-                message: "Language is required."
-            });
-        }
-
-        const allowedLanguages = [
-            "english",
-            "arabic",
-            "farsi",
-            "french",
-            "malay",
-            "postuguese",
-            "russian",
-            "spainsh",
-            "uzbek"
-        ];
-
-        const selectedLanguage = language.toLowerCase().trim();
-
-        if (!allowedLanguages.includes(selectedLanguage)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid language."
-            });
-        }
-
-        const category = await BlogCategory.find()
-            .select(`_id name slug ${selectedLanguage} seo`)
-            .lean();
-
-        return res.status(200).json({
-            success: true,
-            category
+        const category = await BlogCategory.find({
+            language:language,
+            status: true
         });
 
-    } catch (err) {
-        return res.status(500).json({
-            success: false,
-            message: err.message
-        });
+        if(category.length === 0){
+            return res.status(404).json({success:false, message: "Product category not found."});
+        }
+
+        return res.status(200).json({success:true, category: category});
+    }
+    catch(err){
+        return res.status(500).json({success:false, message:err.message})
     }
 };
+
+export const getBlogCategoryByAdmin = async (req, res) => {
+    try{
+        const category = await BlogCategory.find();
+
+        if(category.length === 0){
+            return res.status(404).json({success:false, message: "Category not found."});
+        }
+
+        return res.status(200).json({success:true, category: category});
+    }
+    catch(err){
+        return res.status(500).json({success:false, message: err.message});
+    }
+}
+
+export const updateBlogCategoryStatus = async (req,res) => {
+    try{
+        const {categoryId} = req.body;
+
+         const userName = req.user?.name;
+        const userId = req.user?._id;
+        const email = req.user?.email;
+
+        if(!categoryId){
+            return res.status(400).json({success:false, message:"Category id is required."});
+        }
+
+        const category = await BlogCategory.findById(categoryId);
+
+        if(!category){
+            return res.status(404).json({success:false, message: "Product Category not found."})
+        }
+
+        category.status = !category.status;
+
+        await Log.create({
+            name: userName,
+            userId: userId,
+            email: email,
+            action: `Status Update Product Category: ${categoryId}`
+        })
+
+        await category.save();
+
+        return res.status(200).json({success:true, message:"Product Category Status Update Sucessfully."});
+    }
+    catch(err){
+        return res.status(500).json({success:false, message: err.message});
+    }
+}
 
 

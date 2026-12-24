@@ -3,12 +3,12 @@ import { Schema, model } from "mongoose";
 const { ObjectId } = Schema
 
 const faqSchema = new Schema({
-    languge: String,
+    language: String,
     languageId: {
         type: ObjectId,
         ref: "language"
     },
-    questions: String,
+    question: String,
     answer: String,
     status:{
         type:Boolean,
